@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import 'datos.dart';
 import 'graficas.dart';
+import 'widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,15 +18,41 @@ Future<void> main() async {
   runApp(CosechaApp(datos: datos));
 }
 
-final fmtPesos = NumberFormat('\$ #,##0', 'es_CO');
-final fmtKg = NumberFormat('#,##0.#', 'es_CO');
-
-double? leerNumero(String texto) {
-  final limpio = texto.trim().replaceAll('.', '').replaceAll(',', '.');
-  return double.tryParse(limpio);
-}
-
+double? leerNumero(String texto) => double.tryParse(texto.trim().replaceAll('.', '').replaceAll(',', '.'));
 double? leerKilos(String texto) => double.tryParse(texto.trim().replaceAll(',', '.'));
+
+const verdeOscuro = Color(0xFF1B5E20);
+const verde = Color(0xFF2E7D32);
+const verdeClaro = Color(0xFF66BB6A);
+
+ThemeData _tema(Brightness brillo) {
+  final cs = ColorScheme.fromSeed(seedColor: verde, brightness: brillo);
+  return ThemeData(
+    useMaterial3: true,
+    colorScheme: cs,
+    scaffoldBackgroundColor: brillo == Brightness.light ? const Color(0xFFF2F6F1) : cs.surface,
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: cs.surfaceContainerHigh,
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: cs.primary, width: 2),
+      ),
+    ),
+    dialogTheme: DialogThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28))),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    ),
+  );
+}
 
 class CosechaApp extends StatelessWidget {
   final Datos datos;
@@ -36,10 +63,8 @@ class CosechaApp extends StatelessWidget {
     return MaterialApp(
       title: 'Cosecha de Café',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorSchemeSeed: const Color(0xFF2E7D32),
-        useMaterial3: true,
-      ),
+      theme: _tema(Brightness.light),
+      darkTheme: _tema(Brightness.dark),
       home: PantallaPrincipal(datos: datos),
     );
   }
@@ -55,11 +80,21 @@ class PantallaPrincipal extends StatefulWidget {
 
 class _PantallaPrincipalState extends State<PantallaPrincipal> {
   DateTime lunes = lunesDe(DateTime.now());
+  int _direccion = 1;
 
   Datos get datos => widget.datos;
+  ColorScheme get cs => Theme.of(context).colorScheme;
 
-  void _cambiarSemana(int semanas) =>
-      setState(() => lunes = DateTime(lunes.year, lunes.month, lunes.day + 7 * semanas));
+  void _irASemana(DateTime nuevoLunes) {
+    if (nuevoLunes == lunes) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _direccion = nuevoLunes.isBefore(lunes) ? -1 : 1;
+      lunes = nuevoLunes;
+    });
+  }
+
+  void _cambiarSemana(int semanas) => _irASemana(DateTime(lunes.year, lunes.month, lunes.day + 7 * semanas));
 
   Future<void> _elegirFecha() async {
     final elegido = await showDatePicker(
@@ -68,11 +103,26 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
       helpText: 'Elija un día de la semana',
+      cancelText: 'Cancelar',
+      confirmText: 'Aceptar',
     );
-    if (elegido != null) setState(() => lunes = lunesDe(elegido));
+    if (elegido != null) _irASemana(lunesDe(elegido));
   }
 
-  // ---------------- Diálogos ----------------
+  void _avisar(IconData icono, String texto) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        duration: const Duration(seconds: 2),
+        content: Row(children: [
+          Icon(icono, color: Colors.white),
+          const SizedBox(width: 12),
+          Expanded(child: Text(texto)),
+        ]),
+      ));
+  }
+
+  // ======================= Diálogos =======================
 
   Future<void> _dialogoTrabajador({Trabajador? t}) async {
     final nombreCtrl = TextEditingController(text: t?.nombre ?? '');
@@ -82,7 +132,8 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
     final guardar = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(t == null ? 'Agregar trabajador' : 'Editar trabajador'),
+        icon: Icon(t == null ? Icons.person_add_alt_1_rounded : Icons.manage_accounts_rounded, size: 36),
+        title: Text(t == null ? 'Nuevo trabajador' : 'Editar trabajador'),
         content: Form(
           key: formKey,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -90,7 +141,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
               controller: nombreCtrl,
               autofocus: true,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Nombre completo', prefixIcon: Icon(Icons.person)),
+              decoration: const InputDecoration(labelText: 'Nombre completo', prefixIcon: Icon(Icons.person_rounded)),
               validator: (v) => (v == null || v.trim().isEmpty) ? 'Escriba el nombre' : null,
             ),
             const SizedBox(height: 12),
@@ -98,7 +149,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
               controller: cedulaCtrl,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: 'Cédula', prefixIcon: Icon(Icons.badge)),
+              decoration: const InputDecoration(labelText: 'Cédula', prefixIcon: Icon(Icons.badge_rounded)),
               validator: (v) {
                 if (v == null || v.trim().isEmpty) return 'Escriba la cédula';
                 if (datos.cedulaExiste(v.trim(), exceptoId: t?.id)) return 'Esa cédula ya existe';
@@ -109,24 +160,26 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
         ),
         actions: [
           if (t != null)
-            TextButton(
+            IconButton(
+              tooltip: 'Eliminar trabajador',
               onPressed: () async {
-                final borrar = await _confirmar(
-                    '¿Eliminar a ${t.nombre}?', 'Se borrarán también todos sus pesos registrados.');
+                final borrar = await _confirmar(Icons.delete_forever_rounded, '¿Eliminar a ${t.nombre}?',
+                    'Se borrarán también todos sus pesos registrados.');
                 if (borrar && ctx.mounted) {
                   datos.eliminarTrabajador(t);
                   Navigator.pop(ctx, false);
+                  _avisar(Icons.delete_rounded, '${t.nombre} fue eliminado');
                 }
               },
-              style: TextButton.styleFrom(foregroundColor: Colors.red),
-              child: const Text('Eliminar'),
+              icon: const Icon(Icons.delete_outline_rounded, color: Colors.red),
             ),
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-          FilledButton(
+          FilledButton.icon(
             onPressed: () {
               if (formKey.currentState!.validate()) Navigator.pop(ctx, true);
             },
-            child: const Text('Guardar'),
+            icon: const Icon(Icons.check_rounded),
+            label: const Text('Guardar'),
           ),
         ],
       ),
@@ -137,8 +190,10 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
       final cedula = cedulaCtrl.text.trim();
       if (t == null) {
         datos.agregarTrabajador(nombre, cedula);
+        _avisar(Icons.how_to_reg_rounded, '$nombre fue agregado');
       } else {
         datos.editarTrabajador(t, nombre, cedula);
+        _avisar(Icons.check_circle_rounded, 'Datos actualizados');
       }
     }
   }
@@ -155,34 +210,43 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
         }
 
         return AlertDialog(
+          icon: const Icon(Icons.price_change_rounded, size: 36),
           title: const Text('Precio por kilo'),
-          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Semana: ${_textoSemana()}'),
-            const SizedBox(height: 12),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Pildora(icono: Icons.date_range_rounded, texto: _textoSemana(), color: verde),
+            const SizedBox(height: 16),
             TextField(
               controller: ctrl,
               autofocus: true,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: const InputDecoration(
-                labelText: 'Pesos colombianos por kilo',
                 prefixText: '\$ ',
-                suffixText: 'COP / kg',
+                suffixText: 'COP/kg',
+                hintText: '0',
               ),
               onSubmitted: (_) => aceptar(),
             ),
+            const SizedBox(height: 8),
+            Text('Pesos colombianos que se pagan por cada kilo',
+                textAlign: TextAlign.center, style: Theme.of(ctx).textTheme.bodySmall),
           ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-            FilledButton(onPressed: aceptar, child: const Text('Guardar')),
+            FilledButton.icon(onPressed: aceptar, icon: const Icon(Icons.check_rounded), label: const Text('Guardar')),
           ],
         );
       },
     );
-    if (precio != null) datos.ponerPrecio(lunes, precio);
+    if (precio != null) {
+      datos.ponerPrecio(lunes, precio);
+      _avisar(Icons.payments_rounded, 'Precio: ${fmtPesos.format(precio)} por kilo');
+    }
   }
 
-  Future<void> _dialogoPeso(Trabajador t, DateTime dia) async {
+  Future<void> _dialogoPeso(Trabajador t, int indice, DateTime dia) async {
     final actual = datos.peso(t, dia);
     final ctrl = TextEditingController(text: actual == null ? '' : fmtKg.format(actual).replaceAll('.', ''));
     final resultado = await showDialog<String>(
@@ -190,18 +254,31 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
       builder: (ctx) {
         void aceptar() => Navigator.pop(ctx, ctrl.text);
         return AlertDialog(
+          icon: AvatarTrabajador(nombre: t.nombre, color: colorDe(indice), radio: 26),
           title: Text(t.nombre),
-          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(toBeginningOfSentenceCase(DateFormat("EEEE d 'de' MMMM", 'es').format(dia))),
-            const SizedBox(height: 12),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Pildora(
+              icono: Icons.event_rounded,
+              texto: mayuscula(DateFormat("EEEE d 'de' MMMM", 'es').format(dia)),
+              color: colorDe(indice),
+            ),
+            const SizedBox(height: 16),
             TextField(
               controller: ctrl,
               autofocus: true,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-              decoration: const InputDecoration(labelText: 'Kilos de café cogidos', suffixText: 'kg'),
+              decoration: const InputDecoration(
+                hintText: '0',
+                suffixText: 'kg',
+                prefixIcon: Icon(Icons.scale_rounded),
+              ),
               onSubmitted: (_) => aceptar(),
             ),
+            const SizedBox(height: 8),
+            Text('Kilos de café cogidos ese día', style: Theme.of(ctx).textTheme.bodySmall),
           ]),
           actions: [
             if (actual != null)
@@ -211,21 +288,23 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
                 child: const Text('Borrar'),
               ),
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-            FilledButton(onPressed: aceptar, child: const Text('Guardar')),
+            FilledButton.icon(onPressed: aceptar, icon: const Icon(Icons.check_rounded), label: const Text('Guardar')),
           ],
         );
       },
     );
     if (resultado == null) return;
+    HapticFeedback.lightImpact();
     datos.ponerPeso(t, dia, resultado.trim().isEmpty ? null : leerKilos(resultado));
   }
 
-  Future<bool> _confirmar(String titulo, String mensaje) async {
+  Future<bool> _confirmar(IconData icono, String titulo, String mensaje) async {
     final r = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        icon: Icon(icono, size: 36),
         title: Text(titulo),
-        content: Text(mensaje),
+        content: Text(mensaje, textAlign: TextAlign.center),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sí')),
@@ -236,13 +315,9 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
   }
 
   Future<void> _salir() async {
-    if (!await _confirmar('Salir', '¿Desea salir de la aplicación?')) return;
+    if (!await _confirmar(Icons.logout_rounded, 'Salir', '¿Desea salir de la aplicación?')) return;
     if (kIsWeb) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('En el navegador cierre la pestaña para salir.')),
-        );
-      }
+      _avisar(Icons.info_rounded, 'Para salir, cierre la pestaña o deslice la app hacia arriba.');
     } else if (defaultTargetPlatform == TargetPlatform.android) {
       SystemNavigator.pop();
     } else {
@@ -256,182 +331,109 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
     return '${f.format(lunes)} al ${f.format(dom)} ${dom.year}';
   }
 
-  // ---------------- Interfaz ----------------
+  /// Transición de deslizamiento cuando cambia la semana.
+  Widget _transicionSemana(Widget child, Animation<double> a) {
+    final entra = child.key == ValueKey(lunes);
+    final dx = (entra ? 1 : -1) * _direccion * 0.25;
+    final curva = CurvedAnimation(parent: a, curve: Curves.easeOutCubic);
+    return FadeTransition(
+      opacity: curva,
+      child: SlideTransition(
+        position: Tween(begin: Offset(dx, 0), end: Offset.zero).animate(curva),
+        child: child,
+      ),
+    );
+  }
+
+  Widget _cambioDeSemana(Widget hijo) => AnimatedSwitcher(
+        duration: const Duration(milliseconds: 420),
+        transitionBuilder: _transicionSemana,
+        layoutBuilder: (actual, anteriores) => Stack(
+          alignment: Alignment.topCenter,
+          children: [...anteriores, ?actual],
+        ),
+        child: KeyedSubtree(key: ValueKey(lunes), child: hijo),
+      );
+
+  // ======================= Pantalla =======================
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: datos,
       builder: (context, _) {
-        final esEstaSemana = lunes == lunesDe(DateTime.now());
         final precio = datos.precioSemana(lunes);
         final totalKg = datos.kilosTotalesSemana(lunes);
 
         return Scaffold(
-          appBar: AppBar(
-            title: const Text('☕ Cosecha de Café'),
-            backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-            actions: [
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: FilledButton.tonalIcon(
-                  onPressed: _salir,
-                  icon: const Icon(Icons.exit_to_app),
-                  label: const Text('Salir'),
-                  style: FilledButton.styleFrom(foregroundColor: Colors.red.shade800),
-                ),
-              ),
-            ],
-          ),
-          body: ListView(
-            padding: const EdgeInsets.all(12),
-            children: [
-              // ---- Navegación de semanas ----
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Column(children: [
-                    Row(children: [
-                      IconButton.filledTonal(
-                        tooltip: 'Semana anterior',
-                        onPressed: () => _cambiarSemana(-1),
-                        icon: const Icon(Icons.chevron_left),
+          body: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(child: _encabezado()),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(14, 16, 14, 24),
+                sliver: SliverList.list(children: [
+                  Aparecer(retrasoMs: 100, child: _botonesPrincipales(precio)),
+                  const SizedBox(height: 14),
+                  Aparecer(retrasoMs: 200, child: _indicadores(totalKg, precio)),
+                  const SizedBox(height: 14),
+                  Aparecer(
+                    retrasoMs: 300,
+                    child: Seccion(
+                      icono: Icons.table_chart_rounded,
+                      titulo: 'Pesos de la semana',
+                      subtitulo: 'Toque una casilla para escribir los kilos',
+                      relleno: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: _cambioDeSemana(_contenidoTabla(precio)),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Aparecer(
+                    retrasoMs: 400,
+                    child: Seccion(
+                      icono: Icons.show_chart_rounded,
+                      titulo: 'Todos los trabajadores',
+                      subtitulo: 'Kilos de café cogidos por día',
+                      child: GraficaTodos(datos: datos, lunes: lunes),
+                    ),
+                  ),
+                  if (datos.trabajadores.isNotEmpty) ...[
+                    const SizedBox(height: 22),
+                    Aparecer(
+                      retrasoMs: 500,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 6, bottom: 10),
+                        child: Row(children: [
+                          Icon(Icons.bar_chart_rounded, color: cs.primary),
+                          const SizedBox(width: 8),
+                          Text('Gráfica de cada trabajador',
+                              style: Theme.of(context).textTheme.titleMedium!.copyWith(fontWeight: FontWeight.w800)),
+                        ]),
                       ),
-                      Expanded(
-                        child: InkWell(
-                          onTap: _elegirFecha,
-                          borderRadius: BorderRadius.circular(8),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Column(children: [
-                              Text(esEstaSemana ? 'Esta semana' : 'Semana',
-                                  style: Theme.of(context).textTheme.labelMedium),
-                              Text(_textoSemana(),
-                                  textAlign: TextAlign.center,
-                                  style: Theme.of(context).textTheme.titleMedium!.copyWith(fontWeight: FontWeight.bold)),
-                            ]),
+                    ),
+                    LayoutBuilder(builder: (context, c) {
+                      final columnas = c.maxWidth > 900 ? 3 : (c.maxWidth > 600 ? 2 : 1);
+                      final ancho = (c.maxWidth - 12 * (columnas - 1)) / columnas;
+                      return Wrap(spacing: 12, runSpacing: 12, children: [
+                        for (var i = 0; i < datos.trabajadores.length; i++)
+                          SizedBox(
+                            width: ancho,
+                            child: Aparecer(
+                              retrasoMs: 550 + 80 * i,
+                              child: GraficaTrabajador(
+                                datos: datos,
+                                lunes: lunes,
+                                trabajador: datos.trabajadores[i],
+                                color: colorDe(i),
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                      IconButton.filledTonal(
-                        tooltip: 'Semana siguiente',
-                        onPressed: () => _cambiarSemana(1),
-                        icon: const Icon(Icons.chevron_right),
-                      ),
-                    ]),
-                    Wrap(spacing: 8, alignment: WrapAlignment.center, children: [
-                      TextButton.icon(
-                        onPressed: () => _cambiarSemana(-1),
-                        icon: const Icon(Icons.arrow_back),
-                        label: const Text('Semana anterior'),
-                      ),
-                      TextButton.icon(
-                        onPressed: esEstaSemana ? null : () => setState(() => lunes = lunesDe(DateTime.now())),
-                        icon: const Icon(Icons.today),
-                        label: const Text('Esta semana'),
-                      ),
-                      TextButton.icon(
-                        onPressed: _elegirFecha,
-                        icon: const Icon(Icons.calendar_month),
-                        label: const Text('Cambiar semana'),
-                      ),
-                    ]),
-                  ]),
-                ),
+                      ]);
+                    }),
+                  ],
+                  const SizedBox(height: 28),
+                  _creditos(),
+                ]),
               ),
-              const SizedBox(height: 8),
-
-              // ---- Botones principales ----
-              Row(children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 18)),
-                    onPressed: () => _dialogoTrabajador(),
-                    icon: const Icon(Icons.person_add),
-                    label: const Text('Agregar\ntrabajador', textAlign: TextAlign.center),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 18),
-                      backgroundColor: Colors.green.shade700,
-                    ),
-                    onPressed: _dialogoPrecio,
-                    icon: const Icon(Icons.attach_money),
-                    label: Text(
-                      precio > 0 ? 'Precio por kilo\n${fmtPesos.format(precio)}' : 'Precio por kilo\n(sin definir)',
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                ),
-              ]),
-              const SizedBox(height: 12),
-
-              // ---- Tabla ----
-              _titulo('Pesos de la semana', 'Toque una casilla para escribir los kilos'),
-              Card(
-                clipBehavior: Clip.antiAlias,
-                child: datos.trabajadores.isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Center(child: Text('Todavía no hay trabajadores. Use "Agregar trabajador".')),
-                      )
-                    : SingleChildScrollView(scrollDirection: Axis.horizontal, child: _tabla(precio)),
-              ),
-              const SizedBox(height: 8),
-
-              // ---- Resumen ----
-              Card(
-                color: Theme.of(context).colorScheme.secondaryContainer,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceAround,
-                    spacing: 24,
-                    runSpacing: 12,
-                    children: [
-                      _dato('Kilos de la semana', '${fmtKg.format(totalKg)} kg'),
-                      _dato('Precio por kilo', fmtPesos.format(precio)),
-                      _dato('Total a pagar', fmtPesos.format(totalKg * precio)),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // ---- Gráficas ----
-              _titulo('Gráfica de todos los trabajadores', 'Kilos cogidos por día'),
-              Card(child: GraficaTodos(datos: datos, lunes: lunes)),
-              const SizedBox(height: 16),
-              if (datos.trabajadores.isNotEmpty) ...[
-                _titulo('Gráfica de cada trabajador', 'Kilos cogidos por día'),
-                LayoutBuilder(builder: (context, c) {
-                  final columnas = c.maxWidth > 900 ? 3 : (c.maxWidth > 600 ? 2 : 1);
-                  final ancho = (c.maxWidth - 8 * (columnas - 1)) / columnas;
-                  return Wrap(spacing: 8, runSpacing: 8, children: [
-                    for (var i = 0; i < datos.trabajadores.length; i++)
-                      SizedBox(
-                        width: ancho,
-                        child: GraficaTrabajador(
-                          datos: datos,
-                          lunes: lunes,
-                          trabajador: datos.trabajadores[i],
-                          color: colorDe(i),
-                        ),
-                      ),
-                  ]);
-                }),
-              ],
-              const SizedBox(height: 24),
-              Center(
-                child: Text(
-                  'Hecho por Daniel Rojas Arevalo',
-                  style: TextStyle(color: Colors.green.shade800, fontWeight: FontWeight.bold, fontSize: 16),
-                ),
-              ),
-              const SizedBox(height: 16),
             ],
           ),
         );
@@ -439,101 +441,446 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
     );
   }
 
-  Widget _titulo(String texto, String sub) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(texto, style: Theme.of(context).textTheme.titleLarge!.copyWith(fontWeight: FontWeight.bold)),
-          Text(sub, style: Theme.of(context).textTheme.bodySmall),
-        ]),
+  Widget _encabezado() {
+    final esEstaSemana = lunes == lunesDe(DateTime.now());
+    const blanco70 = Color(0xB3FFFFFF);
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [verdeOscuro, verde, Color(0xFF43A047)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
+        boxShadow: [BoxShadow(color: Color(0x332E7D32), blurRadius: 24, offset: Offset(0, 10))],
+      ),
+      child: Stack(children: [
+        // Hojas decorativas de fondo
+        Positioned(
+          right: -30,
+          top: -20,
+          child: Icon(Icons.eco_rounded, size: 170, color: Colors.white.withValues(alpha: 0.07)),
+        ),
+        Positioned(
+          left: -25,
+          bottom: -35,
+          child: Icon(Icons.spa_rounded, size: 130, color: Colors.white.withValues(alpha: 0.06)),
+        ),
+        SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 14, 20),
+            child: Column(children: [
+              Row(children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: const Icon(Icons.coffee_rounded, color: Colors.white, size: 28),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Cosecha de Café',
+                        style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
+                    Text('Control de recolección y pagos', style: TextStyle(color: blanco70, fontSize: 13)),
+                  ]),
+                ),
+                Presionable(
+                  child: FilledButton.icon(
+                    onPressed: _salir,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white.withValues(alpha: 0.18),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    ),
+                    icon: const Icon(Icons.logout_rounded, size: 18),
+                    label: const Text('Salir'),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 18),
+              // Selector de semana
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+                ),
+                child: Row(children: [
+                  _flecha(Icons.chevron_left_rounded, 'Semana anterior', () => _cambiarSemana(-1)),
+                  Expanded(
+                    child: InkWell(
+                      onTap: _elegirFecha,
+                      borderRadius: BorderRadius.circular(16),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: ClipRect(
+                          child: _cambioDeSemana(Column(children: [
+                            Row(mainAxisSize: MainAxisSize.min, children: [
+                              Icon(esEstaSemana ? Icons.circle : Icons.calendar_today_rounded,
+                                  size: 9, color: esEstaSemana ? const Color(0xFFB9F6CA) : blanco70),
+                              const SizedBox(width: 6),
+                              Text(esEstaSemana ? 'ESTA SEMANA' : 'SEMANA',
+                                  style: const TextStyle(
+                                      color: blanco70, fontSize: 11, letterSpacing: 1.4, fontWeight: FontWeight.w700)),
+                            ]),
+                            const SizedBox(height: 2),
+                            Text(_textoSemana(),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
+                          ])),
+                        ),
+                      ),
+                    ),
+                  ),
+                  _flecha(Icons.chevron_right_rounded, 'Semana siguiente', () => _cambiarSemana(1)),
+                ]),
+              ),
+              const SizedBox(height: 10),
+              Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
+                _chipEncabezado(Icons.history_rounded, 'Semana anterior', () => _cambiarSemana(-1)),
+                _chipEncabezado(Icons.today_rounded, 'Esta semana',
+                    esEstaSemana ? null : () => _irASemana(lunesDe(DateTime.now()))),
+                _chipEncabezado(Icons.calendar_month_rounded, 'Cambiar semana', _elegirFecha),
+              ]),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _flecha(IconData icono, String ayuda, VoidCallback onTap) => Presionable(
+        child: IconButton.filled(
+          tooltip: ayuda,
+          onPressed: onTap,
+          style: IconButton.styleFrom(
+            backgroundColor: Colors.white,
+            foregroundColor: verde,
+            fixedSize: const Size(46, 46),
+          ),
+          icon: Icon(icono, size: 28),
+        ),
       );
 
-  Widget _dato(String etiqueta, String valor) => Column(mainAxisSize: MainAxisSize.min, children: [
-        Text(etiqueta, style: Theme.of(context).textTheme.labelMedium),
-        Text(valor, style: Theme.of(context).textTheme.titleLarge!.copyWith(fontWeight: FontWeight.bold)),
-      ]);
+  Widget _chipEncabezado(IconData icono, String texto, VoidCallback? onTap) {
+    final activo = onTap != null;
+    return Presionable(
+      child: Material(
+        color: Colors.white.withValues(alpha: activo ? 0.16 : 0.06),
+        borderRadius: BorderRadius.circular(30),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(30),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icono, size: 16, color: Colors.white.withValues(alpha: activo ? 1 : 0.45)),
+              const SizedBox(width: 6),
+              Text(texto,
+                  style: TextStyle(
+                      color: Colors.white.withValues(alpha: activo ? 1 : 0.45),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _botonesPrincipales(double precio) {
+    final n = datos.trabajadores.length;
+    return Row(children: [
+      Expanded(
+        child: _botonGrande(
+          icono: Icons.person_add_alt_1_rounded,
+          titulo: 'Agregar trabajador',
+          subtitulo: n == 0 ? 'Ninguno registrado' : '$n registrado${n == 1 ? '' : 's'}',
+          colores: const [Color(0xFF5D4037), Color(0xFF8D6E63)],
+          onTap: () => _dialogoTrabajador(),
+        ),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: _botonGrande(
+          icono: Icons.price_change_rounded,
+          titulo: 'Precio por kilo',
+          subtitulo: precio > 0 ? '${fmtPesos.format(precio)} / kg' : 'Sin definir',
+          colores: const [verde, verdeClaro],
+          onTap: _dialogoPrecio,
+        ),
+      ),
+    ]);
+  }
+
+  Widget _botonGrande({
+    required IconData icono,
+    required String titulo,
+    required String subtitulo,
+    required List<Color> colores,
+    required VoidCallback onTap,
+  }) {
+    final radio = BorderRadius.circular(24);
+    return Presionable(
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: radio,
+          boxShadow: [BoxShadow(color: colores.first.withValues(alpha: 0.35), blurRadius: 18, offset: const Offset(0, 8))],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: Ink(
+            decoration: BoxDecoration(
+              borderRadius: radio,
+              gradient: LinearGradient(colors: colores, begin: Alignment.topLeft, end: Alignment.bottomRight),
+            ),
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: radio,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), shape: BoxShape.circle),
+                      child: Icon(icono, color: Colors.white, size: 26),
+                    ),
+                    const Spacer(),
+                    Icon(Icons.arrow_forward_rounded, color: Colors.white.withValues(alpha: 0.7)),
+                  ]),
+                  const SizedBox(height: 14),
+                  Text(titulo,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+                  const SizedBox(height: 2),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 300),
+                    child: Text(subtitulo,
+                        key: ValueKey(subtitulo),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Color(0xDDFFFFFF), fontSize: 13)),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _indicadores(double totalKg, double precio) {
+    return Row(children: [
+      _indicador(Icons.scale_rounded, 'Kilos semana', totalKg, (v) => '${fmtKg.format(v)} kg', const Color(0xFF6D4C41)),
+      const SizedBox(width: 10),
+      _indicador(Icons.sell_rounded, 'Precio / kg', precio, (v) => fmtPesos.format(v), const Color(0xFF1E88E5)),
+      const SizedBox(width: 10),
+      _indicador(Icons.account_balance_wallet_rounded, 'Total a pagar', totalKg * precio,
+          (v) => fmtPesos.format(v), verde),
+    ]);
+  }
+
+  Widget _indicador(IconData icono, String etiqueta, double valor, String Function(double) f, Color color) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: cs.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: color.withValues(alpha: 0.25)),
+          boxShadow: [BoxShadow(color: color.withValues(alpha: 0.08), blurRadius: 14, offset: const Offset(0, 6))],
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
+            child: Icon(icono, color: color, size: 20),
+          ),
+          const SizedBox(height: 10),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: NumeroAnimado(
+              valor: valor,
+              formato: f,
+              estilo: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: cs.onSurface),
+            ),
+          ),
+          Text(etiqueta,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+        ]),
+      ),
+    );
+  }
+
+  Widget _contenidoTabla(double precio) {
+    if (datos.trabajadores.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Center(
+          child: Column(children: [
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(color: cs.primaryContainer, shape: BoxShape.circle),
+              child: Icon(Icons.groups_rounded, size: 44, color: cs.onPrimaryContainer),
+            ),
+            const SizedBox(height: 12),
+            const Text('Todavía no hay trabajadores', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+            const SizedBox(height: 4),
+            Text('Agregue el primero para empezar a registrar pesos',
+                textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant)),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: () => _dialogoTrabajador(),
+              icon: const Icon(Icons.person_add_alt_1_rounded),
+              label: const Text('Agregar trabajador'),
+            ),
+          ]),
+        ),
+      );
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: _tabla(precio)),
+    );
+  }
 
   Widget _tabla(double precio) {
     final dias = diasDeSemana(lunes);
     final hoy = claveDia(DateTime.now());
-    const negrita = TextStyle(fontWeight: FontWeight.bold);
-    final colorEncabezado = Theme.of(context).colorScheme.primaryContainer;
+    const negrita = TextStyle(fontWeight: FontWeight.w800);
+    final totalSemana = datos.kilosTotalesSemana(lunes);
+
+    String etiquetaDia(DateTime d) =>
+        '${mayuscula(DateFormat.E('es').format(d))}\n${DateFormat('dd/MM').format(d)}';
 
     return DataTable(
-      headingRowColor: WidgetStatePropertyAll(colorEncabezado),
-      columnSpacing: 18,
+      headingRowColor: WidgetStatePropertyAll(cs.primaryContainer.withValues(alpha: 0.6)),
+      columnSpacing: 14,
       horizontalMargin: 12,
-      dataRowMinHeight: 48,
-      dataRowMaxHeight: 56,
-      headingRowHeight: 56,
+      dataRowMinHeight: 58,
+      dataRowMaxHeight: 62,
+      headingRowHeight: 58,
+      dividerThickness: 0.5,
       columns: [
-        const DataColumn(label: Text('Nombre', style: negrita)),
+        const DataColumn(label: Text('Trabajador', style: negrita)),
         const DataColumn(label: Text('Cédula', style: negrita)),
         for (final d in dias)
           DataColumn(
             numeric: true,
-            label: Text(
-              '${toBeginningOfSentenceCase(DateFormat.E('es').format(d))}\n${DateFormat('dd/MM').format(d)}',
-              textAlign: TextAlign.center,
-              style: negrita.copyWith(
-                color: claveDia(d) == hoy ? Colors.red.shade800 : null,
-              ),
-            ),
+            label: claveDia(d) == hoy
+                ? Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(color: cs.primary, borderRadius: BorderRadius.circular(10)),
+                    child: Text(etiquetaDia(d),
+                        textAlign: TextAlign.center, style: negrita.copyWith(color: cs.onPrimary, fontSize: 12)),
+                  )
+                : Text(etiquetaDia(d), textAlign: TextAlign.center, style: negrita.copyWith(fontSize: 12)),
           ),
         const DataColumn(numeric: true, label: Text('Total\nkg', textAlign: TextAlign.center, style: negrita)),
         const DataColumn(numeric: true, label: Text('A pagar', style: negrita)),
       ],
       rows: [
         for (var i = 0; i < datos.trabajadores.length; i++)
-          _filaTrabajador(datos.trabajadores[i], colorDe(i), dias, precio),
-        // Fila de totales
+          _filaTrabajador(datos.trabajadores[i], i, dias, precio),
         DataRow(
-          color: WidgetStatePropertyAll(Theme.of(context).colorScheme.secondaryContainer),
+          color: WidgetStatePropertyAll(cs.secondaryContainer.withValues(alpha: 0.6)),
           cells: [
-            const DataCell(Text('TOTAL', style: negrita)),
+            const DataCell(Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.functions_rounded, size: 18),
+              SizedBox(width: 6),
+              Text('TOTAL', style: negrita),
+            ])),
             const DataCell(Text('')),
             for (final d in dias) DataCell(Text(fmtKg.format(datos.kilosDia(d)), style: negrita)),
-            DataCell(Text(fmtKg.format(datos.kilosTotalesSemana(lunes)), style: negrita)),
-            DataCell(Text(fmtPesos.format(datos.kilosTotalesSemana(lunes) * precio), style: negrita)),
+            DataCell(Text(fmtKg.format(totalSemana), style: negrita)),
+            DataCell(Text(fmtPesos.format(totalSemana * precio), style: negrita.copyWith(color: verde))),
           ],
         ),
       ],
     );
   }
 
-  DataRow _filaTrabajador(Trabajador t, Color color, List<DateTime> dias, double precio) {
+  DataRow _filaTrabajador(Trabajador t, int indice, List<DateTime> dias, double precio) {
     final kg = datos.kilosSemana(t, lunes);
+    final color = colorDe(indice);
     return DataRow(cells: [
       DataCell(
         Row(mainAxisSize: MainAxisSize.min, children: [
-          Container(width: 10, height: 10, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-          const SizedBox(width: 6),
-          Text(t.nombre),
+          AvatarTrabajador(nombre: t.nombre, color: color),
+          const SizedBox(width: 8),
+          Text(t.nombre, style: const TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(width: 4),
-          const Icon(Icons.edit, size: 14, color: Colors.black38),
+          Icon(Icons.edit_rounded, size: 14, color: cs.outline),
         ]),
         onTap: () => _dialogoTrabajador(t: t),
       ),
-      DataCell(Text(t.cedula)),
-      for (final d in dias)
-        DataCell(
-          Container(
-            constraints: const BoxConstraints(minWidth: 44),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            decoration: BoxDecoration(
-              border: Border.all(color: Colors.black12),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            alignment: Alignment.centerRight,
-            child: Text(
-              datos.peso(t, d) == null ? '—' : fmtKg.format(datos.peso(t, d)),
-              style: TextStyle(color: datos.peso(t, d) == null ? Colors.black38 : null),
-            ),
-          ),
-          onTap: () => _dialogoPeso(t, d),
-        ),
-      DataCell(Text(fmtKg.format(kg), style: const TextStyle(fontWeight: FontWeight.bold))),
-      DataCell(Text(fmtPesos.format(kg * precio),
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.green.shade800))),
+      DataCell(Text(t.cedula, style: TextStyle(color: cs.onSurfaceVariant))),
+      for (final d in dias) DataCell(_casillaPeso(t, indice, d)),
+      DataCell(Text(fmtKg.format(kg), style: const TextStyle(fontWeight: FontWeight.w800))),
+      DataCell(Pildora(icono: Icons.payments_rounded, texto: fmtPesos.format(kg * precio), color: verde)),
     ]);
   }
+
+  Widget _casillaPeso(Trabajador t, int indice, DateTime d) {
+    final kg = datos.peso(t, d);
+    final color = colorDe(indice);
+    final lleno = kg != null;
+    return Presionable(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => _dialogoPeso(t, indice, d),
+          borderRadius: BorderRadius.circular(12),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 350),
+            curve: Curves.easeOut,
+            width: 54,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: lleno ? color.withValues(alpha: 0.13) : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: lleno ? color.withValues(alpha: 0.45) : cs.outlineVariant),
+            ),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+              child: lleno
+                  ? Text(fmtKg.format(kg),
+                      key: ValueKey(kg),
+                      style: TextStyle(fontWeight: FontWeight.w800, color: Color.lerp(color, cs.onSurface, 0.3)))
+                  : Icon(Icons.add_rounded, key: const ValueKey('vacio'), size: 18, color: cs.outline),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _creditos() => Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          decoration: BoxDecoration(
+            color: verde.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(30),
+          ),
+          child: const Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.eco_rounded, color: verde, size: 18),
+            SizedBox(width: 8),
+            Text('Hecho por Daniel Rojas Arevalo',
+                style: TextStyle(color: verde, fontWeight: FontWeight.w800, fontSize: 15)),
+          ]),
+        ),
+      );
 }

@@ -40,6 +40,19 @@ class Datos extends ChangeNotifier {
   final Map<String, double> _precios = {};
 
   Future<void> cargar() async {
+    try {
+      await _leer();
+    } catch (e) {
+      // Datos guardados dañados: se empieza vacío en lugar de cerrar la app.
+      debugPrint('No se pudieron leer los datos guardados: $e');
+      trabajadores.clear();
+      _pesos.clear();
+      _precios.clear();
+    }
+    notifyListeners();
+  }
+
+  Future<void> _leer() async {
     final prefs = await SharedPreferences.getInstance();
     final texto = prefs.getString(_clave);
     if (texto == null) return;
