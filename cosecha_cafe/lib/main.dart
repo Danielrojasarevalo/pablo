@@ -23,6 +23,9 @@ Future<void> main() async {
 double? leerNumero(String texto) => double.tryParse(texto.trim().replaceAll('.', '').replaceAll(',', '.'));
 double? leerKilos(String texto) => double.tryParse(texto.trim().replaceAll(',', '.'));
 
+/// Versión visible en la app (debe coincidir con `version:` en pubspec.yaml).
+const versionApp = '1.4.0';
+
 const verdeOscuro = Color(0xFF1B5E20);
 const verde = Color(0xFF2E7D32);
 const verdeClaro = Color(0xFF66BB6A);
@@ -967,6 +970,8 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
             SizedBox(width: 8),
             Text('Hecho por Daniel Rojas Arevalo',
                 style: TextStyle(color: verde, fontWeight: FontWeight.w800, fontSize: 15)),
+            SizedBox(width: 10),
+            Text('v$versionApp', style: TextStyle(color: verde, fontSize: 12)),
           ]),
         ),
       );
