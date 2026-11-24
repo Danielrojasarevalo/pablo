@@ -24,7 +24,7 @@ double? leerNumero(String texto) => double.tryParse(texto.trim().replaceAll('.',
 double? leerKilos(String texto) => double.tryParse(texto.trim().replaceAll(',', '.'));
 
 /// Versión visible en la app (debe coincidir con `version:` en pubspec.yaml).
-const versionApp = '1.4.0';
+const versionApp = '1.5.0';
 
 const verdeOscuro = Color(0xFF1B5E20);
 const verde = Color(0xFF2E7D32);
@@ -827,9 +827,61 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
         ),
       );
     }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: _tabla(precio)),
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: _tabla(precio)),
+      ),
+      const SizedBox(height: 14),
+      _totalPagoTodos(precio),
+      const SizedBox(height: 8),
+    ]);
+  }
+
+  /// Recuadro aparte, debajo de la tabla, con el pago total de todos los trabajadores.
+  Widget _totalPagoTodos(double precio) {
+    final n = datos.trabajadoresDe(lunes).length;
+    final totalKg = datos.kilosTotalesSemana(lunes);
+    final total = totalKg * precio;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        gradient: const LinearGradient(
+          colors: [verdeOscuro, verde],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        boxShadow: [BoxShadow(color: verde.withValues(alpha: 0.3), blurRadius: 16, offset: const Offset(0, 6))],
+      ),
+      child: Row(children: [
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), shape: BoxShape.circle),
+          child: const Icon(Icons.account_balance_wallet_rounded, color: Colors.white, size: 26),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Pago total de todos los trabajadores',
+                style: TextStyle(color: Color(0xDDFFFFFF), fontWeight: FontWeight.w600, fontSize: 13)),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(fmtPesos.format(total),
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 26)),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              precio > 0
+                  ? '${n == 1 ? '1 trabajador' : '$n trabajadores'} · ${fmtKg.format(totalKg)} kg × ${fmtPesos.format(precio)}'
+                  : 'Defina el precio por kilo para calcular el pago',
+              style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 12),
+            ),
+          ]),
+        ),
+      ]),
     );
   }
 
