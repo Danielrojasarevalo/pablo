@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
+import 'package:share_plus/share_plus.dart' show ShareResultStatus;
 
 import 'datos.dart';
+import 'exportar.dart';
 import 'graficas.dart';
 import 'widgets.dart';
 
@@ -152,7 +154,9 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
               decoration: const InputDecoration(labelText: 'Cédula', prefixIcon: Icon(Icons.badge_rounded)),
               validator: (v) {
                 if (v == null || v.trim().isEmpty) return 'Escriba la cédula';
-                if (datos.cedulaExiste(v.trim(), exceptoId: t?.id)) return 'Esa cédula ya existe';
+                if (datos.cedulaExiste(lunes, v.trim(), exceptoId: t?.id)) {
+                  return 'Esa cédula ya está en esta semana';
+                }
                 return null;
               },
             ),
@@ -166,7 +170,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
                 final borrar = await _confirmar(Icons.delete_forever_rounded, '¿Eliminar a ${t.nombre}?',
                     'Se borrarán también todos sus pesos registrados.');
                 if (borrar && ctx.mounted) {
-                  datos.eliminarTrabajador(t);
+                  datos.eliminarTrabajador(lunes, t);
                   Navigator.pop(ctx, false);
                   _avisar(Icons.delete_rounded, '${t.nombre} fue eliminado');
                 }
@@ -189,7 +193,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
       final nombre = nombreCtrl.text.trim();
       final cedula = cedulaCtrl.text.trim();
       if (t == null) {
-        datos.agregarTrabajador(nombre, cedula);
+        datos.agregarTrabajador(lunes, nombre, cedula);
         _avisar(Icons.how_to_reg_rounded, '$nombre fue agregado');
       } else {
         datos.editarTrabajador(t, nombre, cedula);
@@ -383,6 +387,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
                       titulo: 'Pesos de la semana',
                       subtitulo: 'Toque una casilla para escribir los kilos',
                       relleno: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      accion: _botonExcel(),
                       child: _cambioDeSemana(_contenidoTabla(precio)),
                     ),
                   ),
@@ -396,7 +401,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
                       child: GraficaTodos(datos: datos, lunes: lunes),
                     ),
                   ),
-                  if (datos.trabajadores.isNotEmpty) ...[
+                  if (datos.trabajadoresDe(lunes).isNotEmpty) ...[
                     const SizedBox(height: 22),
                     Aparecer(
                       retrasoMs: 500,
@@ -414,7 +419,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
                       final columnas = c.maxWidth > 900 ? 3 : (c.maxWidth > 600 ? 2 : 1);
                       final ancho = (c.maxWidth - 12 * (columnas - 1)) / columnas;
                       return Wrap(spacing: 12, runSpacing: 12, children: [
-                        for (var i = 0; i < datos.trabajadores.length; i++)
+                        for (var i = 0; i < datos.trabajadoresDe(lunes).length; i++)
                           SizedBox(
                             width: ancho,
                             child: Aparecer(
@@ -422,7 +427,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
                               child: GraficaTrabajador(
                                 datos: datos,
                                 lunes: lunes,
-                                trabajador: datos.trabajadores[i],
+                                trabajador: datos.trabajadoresDe(lunes)[i],
                                 color: colorDe(i),
                               ),
                             ),
@@ -594,13 +599,13 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
   }
 
   Widget _botonesPrincipales(double precio) {
-    final n = datos.trabajadores.length;
+    final n = datos.trabajadoresDe(lunes).length;
     return Row(children: [
       Expanded(
         child: _botonGrande(
           icono: Icons.person_add_alt_1_rounded,
           titulo: 'Agregar trabajador',
-          subtitulo: n == 0 ? 'Ninguno registrado' : '$n registrado${n == 1 ? '' : 's'}',
+          subtitulo: n == 0 ? 'Ninguno esta semana' : '$n esta semana',
           colores: const [Color(0xFF5D4037), Color(0xFF8D6E63)],
           onTap: () => _dialogoTrabajador(),
         ),
@@ -723,8 +728,65 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
     );
   }
 
+  Future<void> _quitarTrabajador(Trabajador t) async {
+    final kg = datos.kilosSemana(t, lunes);
+    final borrar = await _confirmar(
+      Icons.delete_forever_rounded,
+      '¿Quitar a ${t.nombre}?',
+      kg > 0
+          ? 'Se quitará de esta semana junto con sus ${fmtKg.format(kg)} kg registrados. Las otras semanas no cambian.'
+          : 'Se quitará de esta semana. Las otras semanas no cambian.',
+    );
+    if (!borrar) return;
+    datos.eliminarTrabajador(lunes, t);
+    _avisar(Icons.delete_rounded, '${t.nombre} fue quitado de esta semana');
+  }
+
+  bool _exportando = false;
+
+  Widget _botonExcel() {
+    final hay = datos.trabajadoresDe(lunes).isNotEmpty;
+    final ancho = MediaQuery.sizeOf(context).width;
+    const verdeExcel = Color(0xFF1D6F42);
+    final icono = _exportando
+        ? const SizedBox(
+            width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+        : const Icon(Icons.grid_on_rounded, size: 20);
+    final estilo = FilledButton.styleFrom(
+      backgroundColor: verdeExcel,
+      padding: EdgeInsets.symmetric(horizontal: ancho < 420 ? 12 : 16, vertical: 12),
+    );
+    final alTocar = hay && !_exportando ? _exportarExcel : null;
+    return Presionable(
+      child: Tooltip(
+        message: hay ? 'Exportar esta semana a Excel' : 'No hay trabajadores para exportar',
+        child: FilledButton.icon(onPressed: alTocar, style: estilo, icon: icono, label: const Text('Excel')),
+      ),
+    );
+  }
+
+  Future<void> _exportarExcel() async {
+    setState(() => _exportando = true);
+    try {
+      final r = await compartirExcelSemana(datos, lunes);
+      if (r.status == ShareResultStatus.success) {
+        _avisar(Icons.check_circle_rounded, 'Excel listo: ${nombreArchivoExcel(lunes)}');
+      }
+    } catch (e) {
+      _avisar(Icons.error_outline_rounded, 'No se pudo exportar el Excel: $e');
+    } finally {
+      if (mounted) setState(() => _exportando = false);
+    }
+  }
+
+  void _copiarDe(DateTime origen) {
+    final n = datos.copiarTrabajadores(origen, lunes);
+    _avisar(Icons.copy_all_rounded, n == 1 ? 'Se copió 1 trabajador' : 'Se copiaron $n trabajadores');
+  }
+
   Widget _contenidoTabla(double precio) {
-    if (datos.trabajadores.isEmpty) {
+    if (datos.trabajadoresDe(lunes).isEmpty) {
+      final anterior = datos.semanaAnteriorConTrabajadores(lunes);
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 24),
         child: Center(
@@ -735,16 +797,29 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
               child: Icon(Icons.groups_rounded, size: 44, color: cs.onPrimaryContainer),
             ),
             const SizedBox(height: 12),
-            const Text('Todavía no hay trabajadores', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+            const Text('No hay trabajadores en esta semana',
+                textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
             const SizedBox(height: 4),
-            Text('Agregue el primero para empezar a registrar pesos',
+            Text('Agregue los trabajadores que van a coger café esta semana',
                 textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant)),
             const SizedBox(height: 14),
-            FilledButton.icon(
-              onPressed: () => _dialogoTrabajador(),
-              icon: const Icon(Icons.person_add_alt_1_rounded),
-              label: const Text('Agregar trabajador'),
-            ),
+            Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.center, children: [
+              FilledButton.icon(
+                onPressed: () => _dialogoTrabajador(),
+                icon: const Icon(Icons.person_add_alt_1_rounded),
+                label: const Text('Agregar trabajador'),
+              ),
+              if (anterior != null)
+                OutlinedButton.icon(
+                  onPressed: () => _copiarDe(anterior),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: const Icon(Icons.copy_all_rounded),
+                  label: Text('Copiar ${datos.trabajadoresDe(anterior).length} de la semana anterior'),
+                ),
+            ]),
           ]),
         ),
       );
@@ -789,10 +864,11 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
           ),
         const DataColumn(numeric: true, label: Text('Total\nkg', textAlign: TextAlign.center, style: negrita)),
         const DataColumn(numeric: true, label: Text('A pagar', style: negrita)),
+        const DataColumn(label: Text('Quitar', style: negrita)),
       ],
       rows: [
-        for (var i = 0; i < datos.trabajadores.length; i++)
-          _filaTrabajador(datos.trabajadores[i], i, dias, precio),
+        for (var i = 0; i < datos.trabajadoresDe(lunes).length; i++)
+          _filaTrabajador(datos.trabajadoresDe(lunes)[i], i, dias, precio),
         DataRow(
           color: WidgetStatePropertyAll(cs.secondaryContainer.withValues(alpha: 0.6)),
           cells: [
@@ -805,6 +881,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
             for (final d in dias) DataCell(Text(fmtKg.format(datos.kilosDia(d)), style: negrita)),
             DataCell(Text(fmtKg.format(totalSemana), style: negrita)),
             DataCell(Text(fmtPesos.format(totalSemana * precio), style: negrita.copyWith(color: verde))),
+            const DataCell(Text('')),
           ],
         ),
       ],
@@ -829,6 +906,16 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
       for (final d in dias) DataCell(_casillaPeso(t, indice, d)),
       DataCell(Text(fmtKg.format(kg), style: const TextStyle(fontWeight: FontWeight.w800))),
       DataCell(Pildora(icono: Icons.payments_rounded, texto: fmtPesos.format(kg * precio), color: verde)),
+      DataCell(
+        Presionable(
+          child: IconButton(
+            tooltip: 'Quitar a ${t.nombre}',
+            onPressed: () => _quitarTrabajador(t),
+            style: IconButton.styleFrom(backgroundColor: Colors.red.withValues(alpha: 0.1)),
+            icon: Icon(Icons.delete_outline_rounded, color: Colors.red.shade700),
+          ),
+        ),
+      ),
     ]);
   }
 

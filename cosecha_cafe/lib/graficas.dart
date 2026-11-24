@@ -103,7 +103,7 @@ class GraficaTodos extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final dias = diasDeSemana(lunes);
-    final ts = datos.trabajadores;
+    final ts = datos.trabajadoresDe(lunes);
     if (ts.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(24),
