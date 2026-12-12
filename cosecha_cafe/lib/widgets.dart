@@ -158,11 +158,11 @@ class Seccion extends StatelessWidget {
 }
 
 /// Avatar redondo con las iniciales del trabajador.
-class AvatarTrabajador extends StatelessWidget {
+class AvatarCliente extends StatelessWidget {
   final String nombre;
   final Color color;
   final double radio;
-  const AvatarTrabajador({super.key, required this.nombre, required this.color, this.radio = 16});
+  const AvatarCliente({super.key, required this.nombre, required this.color, this.radio = 16});
 
   @override
   Widget build(BuildContext context) => Container(

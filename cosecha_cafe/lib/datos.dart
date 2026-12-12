@@ -4,18 +4,31 @@ import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Un trabajador recolector de café (pertenece a una semana).
+/// Un cliente (persona que le lleva vacas / ganado). Pertenece a una semana.
 class Trabajador {
   final String id;
   String nombre;
+
+  /// Se mantiene solo por compatibilidad con datos viejos; ya no se pide.
   String cedula;
 
-  Trabajador({required this.id, required this.nombre, required this.cedula});
+  Trabajador({required this.id, required this.nombre, this.cedula = ''});
 
   Map<String, dynamic> toJson() => {'id': id, 'nombre': nombre, 'cedula': cedula};
 
-  factory Trabajador.fromJson(Map<String, dynamic> j) =>
-      Trabajador(id: j['id'], nombre: j['nombre'], cedula: j['cedula']);
+  factory Trabajador.fromJson(Map<String, dynamic> j) => Trabajador(
+      id: j['id'], nombre: j['nombre'], cedula: j['cedula'] ?? '');
+}
+
+/// Un viaje: las reses (vacas) que un cliente lleva en un día.
+/// Un cliente puede tener varios viajes el mismo día.
+class Viaje {
+  final String id;
+  final String clienteId;
+  final String dia; // "yyyy-MM-dd"
+  int reses;
+
+  Viaje({required this.id, required this.clienteId, required this.dia, required this.reses});
 }
 
 /// Lunes de la semana a la que pertenece [d] (sin hora).
@@ -32,18 +45,18 @@ String _nuevoId() => '${DateTime.now().microsecondsSinceEpoch}-${_contadorIds++}
 
 /// Guarda todos los datos de la app en el teléfono (shared_preferences).
 ///
-/// Cada semana tiene su propia lista de trabajadores: una semana nueva empieza
-/// vacía y las semanas anteriores quedan guardadas con sus pesos.
+/// Cada semana tiene su propia lista de clientes: una semana nueva empieza
+/// vacía y las semanas anteriores quedan guardadas con sus viajes.
 class Datos extends ChangeNotifier {
   static const _clave = 'cosecha_cafe_v1';
 
-  /// Trabajadores de cada semana. Clave: lunes "yyyy-MM-dd".
+  /// Clientes de cada semana. Clave: lunes "yyyy-MM-dd".
   final Map<String, List<Trabajador>> _semanas = {};
 
-  /// Kilos por trabajador y día. Clave: "idTrabajador|yyyy-MM-dd".
+  /// Número de reses por viaje. Clave: "idCliente|yyyy-MM-dd".
   final Map<String, double> _pesos = {};
 
-  /// Precio por kilo (COP) de cada semana. Clave: lunes "yyyy-MM-dd".
+  /// (Ya no se usa; se mantiene para no romper datos viejos.)
   final Map<String, double> _precios = {};
 
   Future<void> cargar() async {
@@ -69,7 +82,7 @@ class Datos extends ChangeNotifier {
       ..addAll((j['pesos'] as Map).map((k, v) => MapEntry(k as String, (v as num).toDouble())));
     _precios
       ..clear()
-      ..addAll((j['precios'] as Map).map((k, v) => MapEntry(k as String, (v as num).toDouble())));
+      ..addAll(((j['precios'] ?? {}) as Map).map((k, v) => MapEntry(k as String, (v as num).toDouble())));
     _semanas.clear();
     if (j['semanas'] != null) {
       (j['semanas'] as Map).forEach((k, v) {
@@ -81,7 +94,7 @@ class Datos extends ChangeNotifier {
   }
 
   /// La versión anterior guardaba una sola lista para todas las semanas.
-  /// Cada trabajador se pasa a las semanas donde tiene pesos (o a esta semana).
+  /// Cada cliente se pasa a las semanas donde tiene viajes (o a esta semana).
   void _migrarVersionAnterior(List<Trabajador> viejos) {
     for (final t in viejos) {
       final semanas = _pesos.keys
@@ -108,23 +121,17 @@ class Datos extends ChangeNotifier {
     );
   }
 
-  // ---------- Trabajadores por semana ----------
+  // ---------- Clientes por semana ----------
 
   List<Trabajador> trabajadoresDe(DateTime lunes) => List.unmodifiable(_semanas[claveDia(lunes)] ?? const []);
 
-  bool cedulaExiste(DateTime lunes, String cedula, {String? exceptoId}) =>
-      trabajadoresDe(lunes).any((t) => t.cedula == cedula && t.id != exceptoId);
-
-  void agregarTrabajador(DateTime lunes, String nombre, String cedula) {
-    _semanas
-        .putIfAbsent(claveDia(lunes), () => [])
-        .add(Trabajador(id: _nuevoId(), nombre: nombre, cedula: cedula));
+  void agregarTrabajador(DateTime lunes, String nombre) {
+    _semanas.putIfAbsent(claveDia(lunes), () => []).add(Trabajador(id: _nuevoId(), nombre: nombre));
     _guardar();
   }
 
-  void editarTrabajador(Trabajador t, String nombre, String cedula) {
+  void editarTrabajador(Trabajador t, String nombre) {
     t.nombre = nombre;
-    t.cedula = cedula;
     _guardar();
   }
 
@@ -132,14 +139,14 @@ class Datos extends ChangeNotifier {
     final lista = _semanas[claveDia(lunes)];
     lista?.removeWhere((x) => x.id == t.id);
     if (lista != null && lista.isEmpty) _semanas.remove(claveDia(lunes));
-    // Solo borra los pesos de este trabajador si ya no está en ninguna semana.
+    // Solo borra los viajes de este cliente si ya no está en ninguna semana.
     if (!_semanas.values.any((l) => l.any((x) => x.id == t.id))) {
       _pesos.removeWhere((k, _) => k.startsWith('${t.id}|'));
     }
     _guardar();
   }
 
-  /// Semana anterior más cercana (antes de [lunes]) que tenga trabajadores.
+  /// Semana anterior más cercana (antes de [lunes]) que tenga clientes.
   DateTime? semanaAnteriorConTrabajadores(DateTime lunes) {
     final clave = claveDia(lunes);
     final anteriores = _semanas.keys.where((k) => k.compareTo(clave) < 0 && _semanas[k]!.isNotEmpty).toList()
@@ -147,23 +154,50 @@ class Datos extends ChangeNotifier {
     return anteriores.isEmpty ? null : DateTime.parse(anteriores.last);
   }
 
-  /// Copia nombre y cédula de los trabajadores de [origen] a [destino] (sin pesos).
+  /// Copia los nombres de los clientes de [origen] a [destino] (sin viajes).
   int copiarTrabajadores(DateTime origen, DateTime destino) {
     final lista = _semanas.putIfAbsent(claveDia(destino), () => []);
     var n = 0;
     for (final t in trabajadoresDe(origen)) {
-      if (lista.any((x) => x.cedula == t.cedula)) continue;
-      lista.add(Trabajador(id: _nuevoId(), nombre: t.nombre, cedula: t.cedula));
+      if (lista.any((x) => x.nombre == t.nombre)) continue;
+      lista.add(Trabajador(id: _nuevoId(), nombre: t.nombre));
       n++;
     }
     _guardar();
     return n;
   }
 
-  // ---------- Pesos ----------
+  // ---------- Viajes (reses por día) ----------
 
-  double? peso(Trabajador t, DateTime dia) => _pesos['${t.id}|${claveDia(dia)}'];
+  /// Número de reses que [t] lleva en un día (suma de todos sus viajes).
+  double peso(Trabajador t, DateTime dia) => _pesos['${t.id}|${claveDia(dia)}'] ?? 0;
 
+  /// Cuántos viajes hizo [t] en [dia] (0 si no llevó nada).
+  int viajesDe(Trabajador t, DateTime dia) {
+    final r = peso(t, dia);
+    return r <= 0 ? 0 : r.round();
+  }
+
+  /// Agrega un viaje más (una "X") a [t] en [dia].
+  void agregarViaje(Trabajador t, DateTime dia) {
+    final k = '${t.id}|${claveDia(dia)}';
+    _pesos[k] = (_pesos[k] ?? 0) + 1;
+    _guardar();
+  }
+
+  /// Quita un viaje (una "X") de [t] en [dia].
+  void quitarViaje(Trabajador t, DateTime dia) {
+    final k = '${t.id}|${claveDia(dia)}';
+    final actual = (_pesos[k] ?? 0) - 1;
+    if (actual <= 0) {
+      _pesos.remove(k);
+    } else {
+      _pesos[k] = actual;
+    }
+    _guardar();
+  }
+
+  /// Pone directamente cuántas reses llevó [t] en [dia] (null = borrar).
   void ponerPeso(Trabajador t, DateTime dia, double? kg) {
     final k = '${t.id}|${claveDia(dia)}';
     if (kg == null || kg <= 0) {
@@ -175,27 +209,18 @@ class Datos extends ChangeNotifier {
   }
 
   double kilosSemana(Trabajador t, DateTime lunes) =>
-      diasDeSemana(lunes).fold(0.0, (s, d) => s + (peso(t, d) ?? 0));
+      diasDeSemana(lunes).fold(0.0, (s, d) => s + peso(t, d));
 
   double kilosDia(DateTime dia) =>
-      trabajadoresDe(lunesDe(dia)).fold(0.0, (s, t) => s + (peso(t, dia) ?? 0));
+      trabajadoresDe(lunesDe(dia)).fold(0.0, (s, t) => s + peso(t, dia));
 
   double kilosTotalesSemana(DateTime lunes) =>
       trabajadoresDe(lunes).fold(0.0, (s, t) => s + kilosSemana(t, lunes));
 
-  // ---------- Precio por kilo ----------
+  /// Total de viajes de todos los clientes de la semana.
+  double viajesTotalesSemana(DateTime lunes) =>
+      trabajadoresDe(lunes).fold(0.0, (s, t) => s + kilosSemana(t, lunes));
 
-  /// Precio de la semana. Si esa semana no tiene precio propio,
-  /// usa el último precio definido en una semana anterior.
-  double precioSemana(DateTime lunes) {
-    final clave = claveDia(lunes);
-    if (_precios.containsKey(clave)) return _precios[clave]!;
-    final anteriores = _precios.keys.where((k) => k.compareTo(clave) < 0).toList()..sort();
-    return anteriores.isEmpty ? 0 : _precios[anteriores.last]!;
-  }
-
-  void ponerPrecio(DateTime lunes, double precio) {
-    _precios[claveDia(lunes)] = precio;
-    _guardar();
-  }
+  /// Total de viajes de un cliente en la semana.
+  double viajesSemana(Trabajador t, DateTime lunes) => kilosSemana(t, lunes);
 }

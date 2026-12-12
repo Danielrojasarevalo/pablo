@@ -17,25 +17,22 @@ Future<void> main() async {
   await initializeDateFormatting('es');
   final datos = Datos();
   await datos.cargar();
-  runApp(CosechaApp(datos: datos));
+  runApp(PabloApp(datos: datos));
 }
 
-double? leerNumero(String texto) => double.tryParse(texto.trim().replaceAll('.', '').replaceAll(',', '.'));
-double? leerKilos(String texto) => double.tryParse(texto.trim().replaceAll(',', '.'));
-
 /// Versión visible en la app (debe coincidir con `version:` en pubspec.yaml).
-const versionApp = '1.5.0';
+const versionApp = '2.0.0';
 
-const verdeOscuro = Color(0xFF1B5E20);
-const verde = Color(0xFF2E7D32);
-const verdeClaro = Color(0xFF66BB6A);
+const rojoOscuro = Color(0xFF7F0000);
+const rojo = Color(0xFFC62828);
+const rojoClaro = Color(0xFFE57373);
 
 ThemeData _tema(Brightness brillo) {
-  final cs = ColorScheme.fromSeed(seedColor: verde, brightness: brillo);
+  final cs = ColorScheme.fromSeed(seedColor: rojo, brightness: brillo);
   return ThemeData(
     useMaterial3: true,
     colorScheme: cs,
-    scaffoldBackgroundColor: brillo == Brightness.light ? const Color(0xFFF2F6F1) : cs.surface,
+    scaffoldBackgroundColor: brillo == Brightness.light ? const Color(0xFFF9F2F2) : cs.surface,
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: cs.surfaceContainerHigh,
@@ -59,14 +56,14 @@ ThemeData _tema(Brightness brillo) {
   );
 }
 
-class CosechaApp extends StatelessWidget {
+class PabloApp extends StatelessWidget {
   final Datos datos;
-  const CosechaApp({super.key, required this.datos});
+  const PabloApp({super.key, required this.datos});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Cosecha de Café',
+      title: 'Pablo',
       debugShowCheckedModeBanner: false,
       theme: _tema(Brightness.light),
       darkTheme: _tema(Brightness.dark),
@@ -129,49 +126,32 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
 
   // ======================= Diálogos =======================
 
-  Future<void> _dialogoTrabajador({Trabajador? t}) async {
+  Future<void> _dialogoCliente({Trabajador? t}) async {
     final nombreCtrl = TextEditingController(text: t?.nombre ?? '');
-    final cedulaCtrl = TextEditingController(text: t?.cedula ?? '');
     final formKey = GlobalKey<FormState>();
 
     final guardar = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         icon: Icon(t == null ? Icons.person_add_alt_1_rounded : Icons.manage_accounts_rounded, size: 36),
-        title: Text(t == null ? 'Nuevo trabajador' : 'Editar trabajador'),
+        title: Text(t == null ? 'Se agrega cliente' : 'Editar cliente'),
         content: Form(
           key: formKey,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextFormField(
-              controller: nombreCtrl,
-              autofocus: true,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Nombre completo', prefixIcon: Icon(Icons.person_rounded)),
-              validator: (v) => (v == null || v.trim().isEmpty) ? 'Escriba el nombre' : null,
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: cedulaCtrl,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: 'Cédula', prefixIcon: Icon(Icons.badge_rounded)),
-              validator: (v) {
-                if (v == null || v.trim().isEmpty) return 'Escriba la cédula';
-                if (datos.cedulaExiste(lunes, v.trim(), exceptoId: t?.id)) {
-                  return 'Esa cédula ya está en esta semana';
-                }
-                return null;
-              },
-            ),
-          ]),
+          child: TextFormField(
+            controller: nombreCtrl,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(labelText: 'Nombre completo', prefixIcon: Icon(Icons.person_rounded)),
+            validator: (v) => (v == null || v.trim().isEmpty) ? 'Escriba el nombre' : null,
+          ),
         ),
         actions: [
           if (t != null)
             IconButton(
-              tooltip: 'Eliminar trabajador',
+              tooltip: 'Eliminar cliente',
               onPressed: () async {
                 final borrar = await _confirmar(Icons.delete_forever_rounded, '¿Eliminar a ${t.nombre}?',
-                    'Se borrarán también todos sus pesos registrados.');
+                    'Se borrarán también todos sus viajes registrados.');
                 if (borrar && ctx.mounted) {
                   datos.eliminarTrabajador(lunes, t);
                   Navigator.pop(ctx, false);
@@ -194,74 +174,24 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
 
     if (guardar == true) {
       final nombre = nombreCtrl.text.trim();
-      final cedula = cedulaCtrl.text.trim();
       if (t == null) {
-        datos.agregarTrabajador(lunes, nombre, cedula);
+        datos.agregarTrabajador(lunes, nombre);
         _avisar(Icons.how_to_reg_rounded, '$nombre fue agregado');
       } else {
-        datos.editarTrabajador(t, nombre, cedula);
+        datos.editarTrabajador(t, nombre);
         _avisar(Icons.check_circle_rounded, 'Datos actualizados');
       }
     }
   }
 
-  Future<void> _dialogoPrecio() async {
-    final actual = datos.precioSemana(lunes);
-    final ctrl = TextEditingController(text: actual > 0 ? actual.toStringAsFixed(0) : '');
-    final precio = await showDialog<double>(
-      context: context,
-      builder: (ctx) {
-        void aceptar() {
-          final v = leerNumero(ctrl.text);
-          if (v != null && v >= 0) Navigator.pop(ctx, v);
-        }
-
-        return AlertDialog(
-          icon: const Icon(Icons.price_change_rounded, size: 36),
-          title: const Text('Precio por kilo'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            Pildora(icono: Icons.date_range_rounded, texto: _textoSemana(), color: verde),
-            const SizedBox(height: 16),
-            TextField(
-              controller: ctrl,
-              autofocus: true,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(
-                prefixText: '\$ ',
-                suffixText: 'COP/kg',
-                hintText: '0',
-              ),
-              onSubmitted: (_) => aceptar(),
-            ),
-            const SizedBox(height: 8),
-            Text('Pesos colombianos que se pagan por cada kilo',
-                textAlign: TextAlign.center, style: Theme.of(ctx).textTheme.bodySmall),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-            FilledButton.icon(onPressed: aceptar, icon: const Icon(Icons.check_rounded), label: const Text('Guardar')),
-          ],
-        );
-      },
-    );
-    if (precio != null) {
-      datos.ponerPrecio(lunes, precio);
-      _avisar(Icons.payments_rounded, 'Precio: ${fmtPesos.format(precio)} por kilo');
-    }
-  }
-
-  Future<void> _dialogoPeso(Trabajador t, int indice, DateTime dia) async {
-    final actual = datos.peso(t, dia);
-    final ctrl = TextEditingController(text: actual == null ? '' : fmtKg.format(actual).replaceAll('.', ''));
+  Future<void> _dialogoViaje(Trabajador t, int indice, DateTime dia) async {
+    final viajes = datos.viajesDe(t, dia);
     final resultado = await showDialog<String>(
       context: context,
       builder: (ctx) {
-        void aceptar() => Navigator.pop(ctx, ctrl.text);
+        void aceptar() => Navigator.pop(ctx, 'ok');
         return AlertDialog(
-          icon: AvatarTrabajador(nombre: t.nombre, color: colorDe(indice), radio: 26),
+          icon: AvatarCliente(nombre: t.nombre, color: colorDe(indice), radio: 26),
           title: Text(t.nombre),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             Pildora(
@@ -270,39 +200,37 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
               color: colorDe(indice),
             ),
             const SizedBox(height: 16),
-            TextField(
-              controller: ctrl,
-              autofocus: true,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800),
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-              decoration: const InputDecoration(
-                hintText: '0',
-                suffixText: 'kg',
-                prefixIcon: Icon(Icons.scale_rounded),
-              ),
-              onSubmitted: (_) => aceptar(),
+            Text(
+              viajes == 0 ? 'Sin viajes este día' : '$viajes ${viajes == 1 ? 'viaje' : 'viajes'} este día',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
-            const SizedBox(height: 8),
-            Text('Kilos de café cogidos ese día', style: Theme.of(ctx).textTheme.bodySmall),
+            const SizedBox(height: 6),
+            Text('Llevadas de vacas registradas', style: Theme.of(ctx).textTheme.bodySmall),
           ]),
           actions: [
-            if (actual != null)
+            if (viajes > 0)
               TextButton(
-                onPressed: () => Navigator.pop(ctx, ''),
+                onPressed: () => Navigator.pop(ctx, 'quitar'),
                 style: TextButton.styleFrom(foregroundColor: Colors.red),
-                child: const Text('Borrar'),
+                child: const Text('Quitar una X'),
               ),
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-            FilledButton.icon(onPressed: aceptar, icon: const Icon(Icons.check_rounded), label: const Text('Guardar')),
+            FilledButton.icon(
+              onPressed: aceptar,
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Agregar viaje'),
+            ),
           ],
         );
       },
     );
-    if (resultado == null) return;
-    HapticFeedback.lightImpact();
-    datos.ponerPeso(t, dia, resultado.trim().isEmpty ? null : leerKilos(resultado));
+    if (resultado == 'ok') {
+      HapticFeedback.lightImpact();
+      datos.agregarViaje(t, dia);
+    } else if (resultado == 'quitar') {
+      HapticFeedback.lightImpact();
+      datos.quitarViaje(t, dia);
+    }
   }
 
   Future<bool> _confirmar(IconData icono, String titulo, String mensaje) async {
@@ -369,8 +297,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
     return ListenableBuilder(
       listenable: datos,
       builder: (context, _) {
-        final precio = datos.precioSemana(lunes);
-        final totalKg = datos.kilosTotalesSemana(lunes);
+        final totalViajes = datos.viajesTotalesSemana(lunes);
 
         return Scaffold(
           body: CustomScrollView(
@@ -379,19 +306,19 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(14, 16, 14, 24),
                 sliver: SliverList.list(children: [
-                  Aparecer(retrasoMs: 100, child: _botonesPrincipales(precio)),
+                  Aparecer(retrasoMs: 100, child: _botonesPrincipales()),
                   const SizedBox(height: 14),
-                  Aparecer(retrasoMs: 200, child: _indicadores(totalKg, precio)),
+                  Aparecer(retrasoMs: 200, child: _indicadores(totalViajes)),
                   const SizedBox(height: 14),
                   Aparecer(
                     retrasoMs: 300,
                     child: Seccion(
                       icono: Icons.table_chart_rounded,
-                      titulo: 'Pesos de la semana',
-                      subtitulo: 'Toque una casilla para escribir los kilos',
+                      titulo: 'Viajes de la semana',
+                      subtitulo: 'Toque una X para agregar más llevadas ese día',
                       relleno: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                      accion: _botonExcel(),
-                      child: _cambioDeSemana(_contenidoTabla(precio)),
+                      accion: _botonDescargar(),
+                      child: _cambioDeSemana(_contenidoTabla()),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -399,8 +326,8 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
                     retrasoMs: 400,
                     child: Seccion(
                       icono: Icons.show_chart_rounded,
-                      titulo: 'Todos los trabajadores',
-                      subtitulo: 'Kilos de café cogidos por día',
+                      titulo: 'Todos los clientes',
+                      subtitulo: 'Viajes con vacas por día',
                       child: GraficaTodos(datos: datos, lunes: lunes),
                     ),
                   ),
@@ -413,7 +340,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
                         child: Row(children: [
                           Icon(Icons.bar_chart_rounded, color: cs.primary),
                           const SizedBox(width: 8),
-                          Text('Gráfica de cada trabajador',
+                          Text('Gráfica de cada cliente',
                               style: Theme.of(context).textTheme.titleMedium!.copyWith(fontWeight: FontWeight.w800)),
                         ]),
                       ),
@@ -427,10 +354,10 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
                             width: ancho,
                             child: Aparecer(
                               retrasoMs: 550 + 80 * i,
-                              child: GraficaTrabajador(
+                              child: GraficaCliente(
                                 datos: datos,
                                 lunes: lunes,
-                                trabajador: datos.trabajadoresDe(lunes)[i],
+                                cliente: datos.trabajadoresDe(lunes)[i],
                                 color: colorDe(i),
                               ),
                             ),
@@ -455,24 +382,24 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
     return Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          colors: [verdeOscuro, verde, Color(0xFF43A047)],
+          colors: [rojoOscuro, rojo, Color(0xFFE53935)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
-        boxShadow: [BoxShadow(color: Color(0x332E7D32), blurRadius: 24, offset: Offset(0, 10))],
+        boxShadow: [BoxShadow(color: Color(0x33C62828), blurRadius: 24, offset: Offset(0, 10))],
       ),
       child: Stack(children: [
-        // Hojas decorativas de fondo
+        // Vacas decorativas de fondo
         Positioned(
           right: -30,
           top: -20,
-          child: Icon(Icons.eco_rounded, size: 170, color: Colors.white.withValues(alpha: 0.07)),
+          child: Icon(Icons.pets_rounded, size: 170, color: Colors.white.withValues(alpha: 0.07)),
         ),
         Positioned(
           left: -25,
           bottom: -35,
-          child: Icon(Icons.spa_rounded, size: 130, color: Colors.white.withValues(alpha: 0.06)),
+          child: Icon(Icons.agriculture_rounded, size: 130, color: Colors.white.withValues(alpha: 0.06)),
         ),
         SafeArea(
           bottom: false,
@@ -486,14 +413,14 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
                     color: Colors.white.withValues(alpha: 0.18),
                     borderRadius: BorderRadius.circular(16),
                   ),
-                  child: const Icon(Icons.coffee_rounded, color: Colors.white, size: 28),
+                  child: const Icon(Icons.pets_rounded, color: Colors.white, size: 28),
                 ),
                 const SizedBox(width: 12),
                 const Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Cosecha de Café',
+                    Text('Pablo',
                         style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
-                    Text('Control de recolección y pagos', style: TextStyle(color: blanco70, fontSize: 13)),
+                    Text('Viajes de ganado por semana', style: TextStyle(color: blanco70, fontSize: 13)),
                   ]),
                 ),
                 Presionable(
@@ -530,7 +457,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
                           child: _cambioDeSemana(Column(children: [
                             Row(mainAxisSize: MainAxisSize.min, children: [
                               Icon(esEstaSemana ? Icons.circle : Icons.calendar_today_rounded,
-                                  size: 9, color: esEstaSemana ? const Color(0xFFB9F6CA) : blanco70),
+                                  size: 9, color: esEstaSemana ? const Color(0xFFFFCDD2) : blanco70),
                               const SizedBox(width: 6),
                               Text(esEstaSemana ? 'ESTA SEMANA' : 'SEMANA',
                                   style: const TextStyle(
@@ -568,7 +495,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
           onPressed: onTap,
           style: IconButton.styleFrom(
             backgroundColor: Colors.white,
-            foregroundColor: verde,
+            foregroundColor: rojo,
             fixedSize: const Size(46, 46),
           ),
           icon: Icon(icono, size: 28),
@@ -601,26 +528,26 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
     );
   }
 
-  Widget _botonesPrincipales(double precio) {
+  Widget _botonesPrincipales() {
     final n = datos.trabajadoresDe(lunes).length;
     return Row(children: [
       Expanded(
         child: _botonGrande(
           icono: Icons.person_add_alt_1_rounded,
-          titulo: 'Agregar trabajador',
+          titulo: 'Se agrega cliente',
           subtitulo: n == 0 ? 'Ninguno esta semana' : '$n esta semana',
-          colores: const [Color(0xFF5D4037), Color(0xFF8D6E63)],
-          onTap: () => _dialogoTrabajador(),
+          colores: const [Color(0xFF4E342E), Color(0xFF6D4C41)],
+          onTap: () => _dialogoCliente(),
         ),
       ),
       const SizedBox(width: 12),
       Expanded(
         child: _botonGrande(
-          icono: Icons.price_change_rounded,
-          titulo: 'Precio por kilo',
-          subtitulo: precio > 0 ? '${fmtPesos.format(precio)} / kg' : 'Sin definir',
-          colores: const [verde, verdeClaro],
-          onTap: _dialogoPrecio,
+          icono: Icons.picture_as_pdf_rounded,
+          titulo: 'Descargar',
+          subtitulo: 'PDF de la semana',
+          colores: const [rojo, rojoClaro],
+          onTap: _exportarPdf,
         ),
       ),
     ]);
@@ -685,15 +612,24 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
     );
   }
 
-  Widget _indicadores(double totalKg, double precio) {
+  Widget _indicadores(double totalViajes) {
     return Row(children: [
-      _indicador(Icons.scale_rounded, 'Kilos semana', totalKg, (v) => '${fmtKg.format(v)} kg', const Color(0xFF6D4C41)),
+      _indicador(Icons.groups_rounded, 'Clientes', datos.trabajadoresDe(lunes).length.toDouble(),
+          (v) => '${v.round()}', const Color(0xFF6D4C41)),
       const SizedBox(width: 10),
-      _indicador(Icons.sell_rounded, 'Precio / kg', precio, (v) => fmtPesos.format(v), const Color(0xFF1E88E5)),
+      _indicador(Icons.local_shipping_rounded, 'Viajes semana', totalViajes, (v) => '${v.round()}', rojo),
       const SizedBox(width: 10),
-      _indicador(Icons.account_balance_wallet_rounded, 'Total a pagar', totalKg * precio,
-          (v) => fmtPesos.format(v), verde),
+      _indicador(Icons.pets_rounded, 'Días registrados', _diasConViajes().toDouble(), (v) => '${v.round()}',
+          const Color(0xFF1E88E5)),
     ]);
+  }
+
+  int _diasConViajes() {
+    var n = 0;
+    for (final d in diasDeSemana(lunes)) {
+      if (datos.kilosDia(d) > 0) n++;
+    }
+    return n;
   }
 
   Widget _indicador(IconData icono, String etiqueta, double valor, String Function(double) f, Color color) {
@@ -731,13 +667,13 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
     );
   }
 
-  Future<void> _quitarTrabajador(Trabajador t) async {
-    final kg = datos.kilosSemana(t, lunes);
+  Future<void> _quitarCliente(Trabajador t) async {
+    final viajes = datos.viajesSemana(t, lunes).round();
     final borrar = await _confirmar(
       Icons.delete_forever_rounded,
       '¿Quitar a ${t.nombre}?',
-      kg > 0
-          ? 'Se quitará de esta semana junto con sus ${fmtKg.format(kg)} kg registrados. Las otras semanas no cambian.'
+      viajes > 0
+          ? 'Se quitará de esta semana junto con sus $viajes viajes registrados. Las otras semanas no cambian.'
           : 'Se quitará de esta semana. Las otras semanas no cambian.',
     );
     if (!borrar) return;
@@ -747,36 +683,35 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
 
   bool _exportando = false;
 
-  Widget _botonExcel() {
+  Widget _botonDescargar() {
     final hay = datos.trabajadoresDe(lunes).isNotEmpty;
     final ancho = MediaQuery.sizeOf(context).width;
-    const verdeExcel = Color(0xFF1D6F42);
     final icono = _exportando
         ? const SizedBox(
             width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-        : const Icon(Icons.grid_on_rounded, size: 20);
+        : const Icon(Icons.download_rounded, size: 20);
     final estilo = FilledButton.styleFrom(
-      backgroundColor: verdeExcel,
+      backgroundColor: rojo,
       padding: EdgeInsets.symmetric(horizontal: ancho < 420 ? 12 : 16, vertical: 12),
     );
-    final alTocar = hay && !_exportando ? _exportarExcel : null;
+    final alTocar = hay && !_exportando ? _exportarPdf : null;
     return Presionable(
       child: Tooltip(
-        message: hay ? 'Exportar esta semana a Excel' : 'No hay trabajadores para exportar',
-        child: FilledButton.icon(onPressed: alTocar, style: estilo, icon: icono, label: const Text('Excel')),
+        message: hay ? 'Descargar la semana en PDF' : 'No hay clientes para descargar',
+        child: FilledButton.icon(onPressed: alTocar, style: estilo, icon: icono, label: const Text('Descargar')),
       ),
     );
   }
 
-  Future<void> _exportarExcel() async {
+  Future<void> _exportarPdf() async {
     setState(() => _exportando = true);
     try {
-      final r = await compartirExcelSemana(datos, lunes);
+      final r = await compartirPdfSemana(datos, lunes);
       if (r.status == ShareResultStatus.success) {
-        _avisar(Icons.check_circle_rounded, 'Excel listo: ${nombreArchivoExcel(lunes)}');
+        _avisar(Icons.check_circle_rounded, 'PDF listo: ${nombreArchivoPdf(lunes)}');
       }
     } catch (e) {
-      _avisar(Icons.error_outline_rounded, 'No se pudo exportar el Excel: $e');
+      _avisar(Icons.error_outline_rounded, 'No se pudo generar el PDF: $e');
     } finally {
       if (mounted) setState(() => _exportando = false);
     }
@@ -784,10 +719,10 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
 
   void _copiarDe(DateTime origen) {
     final n = datos.copiarTrabajadores(origen, lunes);
-    _avisar(Icons.copy_all_rounded, n == 1 ? 'Se copió 1 trabajador' : 'Se copiaron $n trabajadores');
+    _avisar(Icons.copy_all_rounded, n == 1 ? 'Se copió 1 cliente' : 'Se copiaron $n clientes');
   }
 
-  Widget _contenidoTabla(double precio) {
+  Widget _contenidoTabla() {
     if (datos.trabajadoresDe(lunes).isEmpty) {
       final anterior = datos.semanaAnteriorConTrabajadores(lunes);
       return Padding(
@@ -797,20 +732,20 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(color: cs.primaryContainer, shape: BoxShape.circle),
-              child: Icon(Icons.groups_rounded, size: 44, color: cs.onPrimaryContainer),
+              child: Icon(Icons.pets_rounded, size: 44, color: cs.onPrimaryContainer),
             ),
             const SizedBox(height: 12),
-            const Text('No hay trabajadores en esta semana',
+            const Text('No hay clientes en esta semana',
                 textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
             const SizedBox(height: 4),
-            Text('Agregue los trabajadores que van a coger café esta semana',
+            Text('Agregue los clientes a los que les lleva vacas esta semana',
                 textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant)),
             const SizedBox(height: 14),
             Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.center, children: [
               FilledButton.icon(
-                onPressed: () => _dialogoTrabajador(),
+                onPressed: () => _dialogoCliente(),
                 icon: const Icon(Icons.person_add_alt_1_rounded),
-                label: const Text('Agregar trabajador'),
+                label: const Text('Se agrega cliente'),
               ),
               if (anterior != null)
                 OutlinedButton.icon(
@@ -830,66 +765,17 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       ClipRRect(
         borderRadius: BorderRadius.circular(16),
-        child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: _tabla(precio)),
+        child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: _tabla()),
       ),
-      const SizedBox(height: 14),
-      _totalPagoTodos(precio),
       const SizedBox(height: 8),
     ]);
   }
 
-  /// Recuadro aparte, debajo de la tabla, con el pago total de todos los trabajadores.
-  Widget _totalPagoTodos(double precio) {
-    final n = datos.trabajadoresDe(lunes).length;
-    final totalKg = datos.kilosTotalesSemana(lunes);
-    final total = totalKg * precio;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: const LinearGradient(
-          colors: [verdeOscuro, verde],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        boxShadow: [BoxShadow(color: verde.withValues(alpha: 0.3), blurRadius: 16, offset: const Offset(0, 6))],
-      ),
-      child: Row(children: [
-        Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), shape: BoxShape.circle),
-          child: const Icon(Icons.account_balance_wallet_rounded, color: Colors.white, size: 26),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Pago total de todos los trabajadores',
-                style: TextStyle(color: Color(0xDDFFFFFF), fontWeight: FontWeight.w600, fontSize: 13)),
-            const SizedBox(height: 2),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(fmtPesos.format(total),
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 26)),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              precio > 0
-                  ? '${n == 1 ? '1 trabajador' : '$n trabajadores'} · ${fmtKg.format(totalKg)} kg × ${fmtPesos.format(precio)}'
-                  : 'Defina el precio por kilo para calcular el pago',
-              style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 12),
-            ),
-          ]),
-        ),
-      ]),
-    );
-  }
-
-  Widget _tabla(double precio) {
+  Widget _tabla() {
     final dias = diasDeSemana(lunes);
     final hoy = claveDia(DateTime.now());
     const negrita = TextStyle(fontWeight: FontWeight.w800);
-    final totalSemana = datos.kilosTotalesSemana(lunes);
+    final totalViajes = datos.viajesTotalesSemana(lunes);
 
     String etiquetaDia(DateTime d) =>
         '${mayuscula(DateFormat.E('es').format(d))}\n${DateFormat('dd/MM').format(d)}';
@@ -903,8 +789,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
       headingRowHeight: 58,
       dividerThickness: 0.5,
       columns: [
-        const DataColumn(label: Text('Trabajador', style: negrita)),
-        const DataColumn(label: Text('Cédula', style: negrita)),
+        const DataColumn(label: Text('Cliente', style: negrita)),
         for (final d in dias)
           DataColumn(
             numeric: true,
@@ -917,25 +802,25 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
                   )
                 : Text(etiquetaDia(d), textAlign: TextAlign.center, style: negrita.copyWith(fontSize: 12)),
           ),
-        const DataColumn(numeric: true, label: Text('Total\nkg', textAlign: TextAlign.center, style: negrita)),
-        const DataColumn(numeric: true, label: Text('A pagar', style: negrita)),
+        const DataColumn(numeric: true, label: Text('Total\nviajes', textAlign: TextAlign.center, style: negrita)),
         const DataColumn(label: Text('Quitar', style: negrita)),
       ],
       rows: [
         for (var i = 0; i < datos.trabajadoresDe(lunes).length; i++)
-          _filaTrabajador(datos.trabajadoresDe(lunes)[i], i, dias, precio),
+          _filaCliente(datos.trabajadoresDe(lunes)[i], i, dias),
         DataRow(
           color: WidgetStatePropertyAll(cs.secondaryContainer.withValues(alpha: 0.6)),
           cells: [
             const DataCell(Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(Icons.functions_rounded, size: 18),
               SizedBox(width: 6),
-              Text('TOTAL', style: negrita),
+              Text('TOTAL VIAJES', style: negrita),
             ])),
-            const DataCell(Text('')),
-            for (final d in dias) DataCell(Text(fmtKg.format(datos.kilosDia(d)), style: negrita)),
-            DataCell(Text(fmtKg.format(totalSemana), style: negrita)),
-            DataCell(Text(fmtPesos.format(totalSemana * precio), style: negrita.copyWith(color: verde))),
+            for (final d in dias)
+              DataCell(Text(
+                  datos.kilosDia(d) == 0 ? '' : 'x${datos.kilosDia(d).round()}',
+                  style: negrita)),
+            DataCell(Text('${totalViajes.round()}', style: negrita.copyWith(color: rojo))),
             const DataCell(Text('')),
           ],
         ),
@@ -943,29 +828,27 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
     );
   }
 
-  DataRow _filaTrabajador(Trabajador t, int indice, List<DateTime> dias, double precio) {
-    final kg = datos.kilosSemana(t, lunes);
+  DataRow _filaCliente(Trabajador t, int indice, List<DateTime> dias) {
+    final viajes = datos.viajesSemana(t, lunes).round();
     final color = colorDe(indice);
     return DataRow(cells: [
       DataCell(
         Row(mainAxisSize: MainAxisSize.min, children: [
-          AvatarTrabajador(nombre: t.nombre, color: color),
+          AvatarCliente(nombre: t.nombre, color: color),
           const SizedBox(width: 8),
           Text(t.nombre, style: const TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(width: 4),
           Icon(Icons.edit_rounded, size: 14, color: cs.outline),
         ]),
-        onTap: () => _dialogoTrabajador(t: t),
+        onTap: () => _dialogoCliente(t: t),
       ),
-      DataCell(Text(t.cedula, style: TextStyle(color: cs.onSurfaceVariant))),
-      for (final d in dias) DataCell(_casillaPeso(t, indice, d)),
-      DataCell(Text(fmtKg.format(kg), style: const TextStyle(fontWeight: FontWeight.w800))),
-      DataCell(Pildora(icono: Icons.payments_rounded, texto: fmtPesos.format(kg * precio), color: verde)),
+      for (final d in dias) DataCell(_casillaViajes(t, indice, d)),
+      DataCell(Text('$viajes', style: const TextStyle(fontWeight: FontWeight.w800))),
       DataCell(
         Presionable(
           child: IconButton(
             tooltip: 'Quitar a ${t.nombre}',
-            onPressed: () => _quitarTrabajador(t),
+            onPressed: () => _quitarCliente(t),
             style: IconButton.styleFrom(backgroundColor: Colors.red.withValues(alpha: 0.1)),
             icon: Icon(Icons.delete_outline_rounded, color: Colors.red.shade700),
           ),
@@ -974,20 +857,21 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
     ]);
   }
 
-  Widget _casillaPeso(Trabajador t, int indice, DateTime d) {
-    final kg = datos.peso(t, d);
+  /// Casilla con una "X" por cada llevada de vacas ese día.
+  Widget _casillaViajes(Trabajador t, int indice, DateTime d) {
+    final viajes = datos.viajesDe(t, d);
     final color = colorDe(indice);
-    final lleno = kg != null;
+    final lleno = viajes > 0;
     return Presionable(
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: () => _dialogoPeso(t, indice, d),
+          onTap: () => _dialogoViaje(t, indice, d),
           borderRadius: BorderRadius.circular(12),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 350),
             curve: Curves.easeOut,
-            width: 54,
+            width: 58,
             height: 40,
             alignment: Alignment.center,
             decoration: BoxDecoration(
@@ -999,9 +883,9 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
               duration: const Duration(milliseconds: 250),
               transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
               child: lleno
-                  ? Text(fmtKg.format(kg),
-                      key: ValueKey(kg),
-                      style: TextStyle(fontWeight: FontWeight.w800, color: Color.lerp(color, cs.onSurface, 0.3)))
+                  ? Text('X' * viajes,
+                      key: ValueKey(viajes),
+                      style: TextStyle(fontWeight: FontWeight.w900, color: Color.lerp(color, cs.onSurface, 0.3)))
                   : Icon(Icons.add_rounded, key: const ValueKey('vacio'), size: 18, color: cs.outline),
             ),
           ),
@@ -1014,16 +898,16 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
           decoration: BoxDecoration(
-            color: verde.withValues(alpha: 0.1),
+            color: rojo.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(30),
           ),
           child: const Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.eco_rounded, color: verde, size: 18),
+            Icon(Icons.pets_rounded, color: rojo, size: 18),
             SizedBox(width: 8),
             Text('Hecho por Daniel Rojas Arevalo',
-                style: TextStyle(color: verde, fontWeight: FontWeight.w800, fontSize: 15)),
+                style: TextStyle(color: rojo, fontWeight: FontWeight.w800, fontSize: 15)),
             SizedBox(width: 10),
-            Text('v$versionApp', style: TextStyle(color: verde, fontSize: 12)),
+            Text('v$versionApp', style: TextStyle(color: rojo, fontSize: 12)),
           ]),
         ),
       );

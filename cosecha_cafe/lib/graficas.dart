@@ -7,7 +7,7 @@ import 'package:intl/intl.dart';
 import 'datos.dart';
 import 'widgets.dart';
 
-const coloresTrabajadores = [
+const coloresTrabajadores = [Color(0xFFC62828),
   Color(0xFF2E7D32),
   Color(0xFF1E88E5),
   Color(0xFFE53935),
@@ -39,7 +39,7 @@ FlTitlesData _titulos(BuildContext context, List<DateTime> dias, double maxY) {
     topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
     rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
     leftTitles: AxisTitles(
-      axisNameWidget: Text('kg', style: estilo),
+      axisNameWidget: Text('viajes', style: estilo),
       sideTitles: SideTitles(
         showTitles: true,
         reservedSize: 38,
@@ -93,7 +93,7 @@ FlBorderData _borde(BuildContext context) {
   );
 }
 
-/// Gráfica con todos los trabajadores juntos: una línea por trabajador.
+/// Gráfica con todos los clientes juntos: una línea por cliente.
 class GraficaTodos extends StatelessWidget {
   final Datos datos;
   final DateTime lunes;
@@ -111,18 +111,18 @@ class GraficaTodos extends StatelessWidget {
           child: Column(children: [
             Icon(Icons.insights_rounded, size: 48, color: cs.outline),
             const SizedBox(height: 8),
-            Text('Agregue trabajadores para ver la gráfica.', style: TextStyle(color: cs.onSurfaceVariant)),
+            Text('Agregue clientes para ver la gráfica.', style: TextStyle(color: cs.onSurfaceVariant)),
           ]),
         ),
       );
     }
-    var maxKg = 0.0;
+    var maxViajes = 0.0;
     for (final t in ts) {
       for (final d in dias) {
-        maxKg = max(maxKg, datos.peso(t, d) ?? 0);
+        maxViajes = max(maxViajes, datos.viajesDe(t, d).toDouble());
       }
     }
-    final maxY = _techo(maxKg);
+    final maxY = _techo(maxViajes);
 
     return Column(
       children: [
@@ -149,7 +149,7 @@ class GraficaTodos extends StatelessWidget {
                     fitInsideVertically: true,
                     getTooltipItems: (spots) => spots
                         .map((s) => LineTooltipItem(
-                              '${ts[s.barIndex].nombre}: ${fmtKg.format(s.y)} kg',
+                              '${ts[s.barIndex].nombre}: ${s.y.round()} ${s.y == 1 ? 'viaje' : 'viajes'}',
                               TextStyle(
                                   color: Color.lerp(colorDe(s.barIndex), Colors.white, 0.45),
                                   fontWeight: FontWeight.bold,
@@ -206,7 +206,7 @@ class GraficaTodos extends StatelessWidget {
                   borderRadius: BorderRadius.circular(30),
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  AvatarTrabajador(nombre: ts[i].nombre, color: colorDe(i), radio: 11),
+                  AvatarCliente(nombre: ts[i].nombre, color: colorDe(i), radio: 11),
                   const SizedBox(width: 6),
                   Text(ts[i].nombre, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
                 ]),
@@ -218,17 +218,17 @@ class GraficaTodos extends StatelessWidget {
   }
 }
 
-/// Gráfica de barras de un solo trabajador.
-class GraficaTrabajador extends StatelessWidget {
+/// Gráfica de barras de un solo cliente.
+class GraficaCliente extends StatelessWidget {
   final Datos datos;
   final DateTime lunes;
-  final Trabajador trabajador;
+  final Trabajador cliente;
   final Color color;
-  const GraficaTrabajador({
+  const GraficaCliente({
     super.key,
     required this.datos,
     required this.lunes,
-    required this.trabajador,
+    required this.cliente,
     required this.color,
   });
 
@@ -236,10 +236,9 @@ class GraficaTrabajador extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final dias = diasDeSemana(lunes);
-    final kilos = [for (final d in dias) datos.peso(trabajador, d) ?? 0];
-    final maxY = _techo(kilos.reduce(max));
-    final totalKg = datos.kilosSemana(trabajador, lunes);
-    final pago = totalKg * datos.precioSemana(lunes);
+    final viajesPorDia = [for (final d in dias) datos.viajesDe(cliente, d).toDouble()];
+    final maxY = _techo(viajesPorDia.reduce(max));
+    final viajes = datos.viajesSemana(cliente, lunes).round();
 
     return Container(
       decoration: BoxDecoration(
@@ -255,21 +254,20 @@ class GraficaTrabajador extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            AvatarTrabajador(nombre: trabajador.nombre, color: color, radio: 20),
+            AvatarCliente(nombre: cliente.nombre, color: color, radio: 20),
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(trabajador.nombre,
+                Text(cliente.nombre,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                Text('C.C. ${trabajador.cedula}', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                Text('$viajes viajes en la semana', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
               ]),
             ),
           ]),
           const SizedBox(height: 10),
           Wrap(spacing: 6, runSpacing: 6, children: [
-            Pildora(icono: Icons.scale_rounded, texto: '${fmtKg.format(totalKg)} kg', color: color),
-            Pildora(icono: Icons.payments_rounded, texto: fmtPesos.format(pago), color: const Color(0xFF2E7D32)),
+            Pildora(icono: Icons.local_shipping_rounded, texto: '$viajes ${viajes == 1 ? 'viaje' : 'viajes'}', color: color),
           ]),
           const SizedBox(height: 14),
           SizedBox(
@@ -290,7 +288,7 @@ class GraficaTrabajador extends StatelessWidget {
                     fitInsideHorizontally: true,
                     fitInsideVertically: true,
                     getTooltipItem: (g, _, rod, _) => BarTooltipItem(
-                      '${fmtKg.format(rod.toY)} kg',
+                      '${rod.toY.round()} ${rod.toY == 1 ? 'viaje' : 'viajes'}',
                       TextStyle(color: cs.onInverseSurface, fontWeight: FontWeight.bold),
                     ),
                   ),
@@ -299,7 +297,7 @@ class GraficaTrabajador extends StatelessWidget {
                   for (var x = 0; x < 7; x++)
                     BarChartGroupData(x: x, barRods: [
                       BarChartRodData(
-                        toY: kilos[x],
+                        toY: viajesPorDia[x],
                         width: 16,
                         gradient: LinearGradient(
                           begin: Alignment.bottomCenter,

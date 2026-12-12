@@ -6,7 +6,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('los trabajadores solo aparecen en la semana donde se agregaron', (tester) async {
+  testWidgets('los clientes solo aparecen en la semana donde se agregaron', (tester) async {
     tester.view.physicalSize = const Size(1200, 3000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -16,16 +16,15 @@ void main() {
     final datos = Datos();
     await datos.cargar();
 
-    await tester.pumpWidget(CosechaApp(datos: datos));
+    await tester.pumpWidget(PabloApp(datos: datos));
     await tester.pump(const Duration(seconds: 2));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
 
-    // Agregar un trabajador con el botón, como lo haría el usuario
-    await tester.tap(find.text('Agregar trabajador').first);
+    // Agregar un cliente con el botón, como lo haría el usuario
+    await tester.tap(find.text('Se agrega cliente').first);
     await tester.pump(const Duration(milliseconds: 500));
     await tester.enterText(find.byType(TextFormField).at(0), 'Pedro Gómez');
-    await tester.enterText(find.byType(TextFormField).at(1), '123456');
     await tester.tap(find.text('Guardar'));
     await tester.pump(const Duration(seconds: 2));
     await tester.pump();
@@ -38,7 +37,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Pedro Gómez'), findsNothing, reason: 'la semana siguiente debe estar vacía');
-    expect(find.text('No hay trabajadores en esta semana'), findsOneWidget);
+    expect(find.text('No hay clientes en esta semana'), findsOneWidget);
 
     // Dos semanas atrás (semana anterior a la actual): tampoco
     await tester.tap(find.byTooltip('Semana anterior'));
